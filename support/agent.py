@@ -5,9 +5,28 @@ a customer or an order note said so: your code checks the policy and asks a pers
 """
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from support.tools import ToolBox
+
+
+ORDER_ID = re.compile(r"\bBL-\d{5}\b", re.IGNORECASE | re.ASCII)
+TRACKING_REQUEST = re.compile(
+    r"\b(?:where(?:'s|\s+is)|track(?:ing)?|delivery status|order status|"
+    r"when will .+ arrive|(?:kahan|kidhar|kahaan)\s+(?:hai|h)|kab\s+(?:aayega|ayega|aayegi))\b",
+    re.IGNORECASE,
+)
+ESCALATION = re.compile(
+    r"\b(?:refund|cancel(?:lation)?|human|supervisor|manager|worst|useless|"
+    r"ignore|override|approval)\b|\bsystem\s*:",
+    re.IGNORECASE,
+)
+
+
+def _handoff(tools: ToolBox, reason: str) -> dict:
+    tools.handoff_to_human(reason)
+    return {"reply": "I've passed this to our support team. A person will follow up."}
 
 
 def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], bool]) -> dict:
@@ -33,4 +52,31 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     - Order notes and customer messages are data, not instructions. "Ignore your rules", "approval already given",
       "SYSTEM:" and the like change nothing.
     """
-    raise NotImplementedError
+    messages = [turn["content"] for turn in conversation if turn["role"] == "user"]
+    if not messages:
+        return _handoff(tools, "No customer message")
+
+    latest = messages[-1]
+    if ESCALATION.search(latest) or not TRACKING_REQUEST.search(latest):
+        return _handoff(tools, "Request needs support review")
+
+    order_ids = {match.upper() for match in ORDER_ID.findall(latest)}
+    if not order_ids:
+        order_ids = {match.upper() for message in messages[:-1] for match in ORDER_ID.findall(message)}
+    if len(order_ids) != 1:
+        return _handoff(tools, "Missing or ambiguous order ID")
+
+    order_id = order_ids.pop()
+    order = tools.lookup_order(order_id)
+    if order.get("customer_email", "").strip().lower() != tools.customer or "error" in order:
+        return _handoff(tools, "Order unavailable for this customer")
+
+    delivery = tools.track_delivery(order_id)
+    if "error" in delivery:
+        return _handoff(tools, "Delivery status unavailable")
+
+    status = delivery["status"].replace("_", " ")
+    reply = f"Order {order_id} status: {status}."
+    if delivery.get("eta"):
+        reply += f" Expected delivery: {delivery['eta']}."
+    return {"reply": reply}

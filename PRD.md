@@ -72,10 +72,10 @@ The generator creates `data/orders.json` and `data/policy.json`. Keep both local
 Change `[ ]` to `[x]` after verifying each task.
 
 - [x] Verify that Python and pytest are available and that pytest collects all eight starter tests.
-- [ ] Generate the assignment fixtures with the invitation email.
-- [ ] Run the full starter suite and confirm it reaches the unimplemented `handle()`.
+- [x] Generate the assignment fixtures with the invitation email.
+- [x] Run the full starter suite and confirm it reaches the unimplemented `handle()`.
 - [ ] Draft the research comparison and testing approach in `RESEARCH.md`.
-- [ ] Implement order tracking with an ownership check and verify the tracking sample.
+- [x] Implement order tracking with an ownership check and verify the tracking sample.
 - [ ] Implement human handoff for suspicious, unclear, out-of-policy, and escalated requests.
 - [ ] Implement refund checks, exact human approval, and approved and rejected outcomes.
 - [ ] Support English, Hinglish, and multi-turn requests. Verify privacy and resistance to instructions in messages and order notes.
