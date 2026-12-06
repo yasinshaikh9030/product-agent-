@@ -81,5 +81,5 @@ Change `[ ]` to `[x]` after verifying each task.
 - [x] Support English, Hinglish, and multi-turn requests. Verify privacy and resistance to instructions in messages and order notes.
 - [x] Expand the test set to at least 25 conversations and run the full suite.
 - [x] Record the measured result and safety findings in `RESEARCH.md`.
-- [ ] Finish the README run instructions and AI-use note.
+- [x] Finish the README run instructions and AI-use note.
 - [ ] Record the demo video, publish the finished repository without generated data, and submit both links.
