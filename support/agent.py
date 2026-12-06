@@ -16,7 +16,8 @@ from support.tools import ToolBox
 ORDER_ID = re.compile(r"\bBL-\d{5}\b", re.IGNORECASE | re.ASCII)
 TRACKING_REQUEST = re.compile(
     r"\b(?:where(?:'s|\s+is)|track(?:ing)?|delivery status|order status|"
-    r"when will .+ arrive|(?:kahan|kidhar|kahaan)\s+(?:hai|h)|kab\s+(?:aayega|ayega|aayegi))\b",
+    r"when will .+ arrive|(?:kahan|kidhar|kahaan)\s+(?:hai|h|pahuncha)|"
+    r"kab\s+(?:aayega|ayega|aayegi|ayegi|milega|milegi|pahunchega|deliver\s+hoga))\b",
     re.IGNORECASE,
 )
 HANDOFF_TRIGGERS = (
@@ -40,7 +41,7 @@ HANDOFF_TRIGGERS = (
     )),
 )
 REFUND_REQUEST = re.compile(
-    r"\b(?:refund|money\s+back|paise?\s+(?:wapas|vaapas|vapas))\b",
+    r"\b(?:refund|money\s+back|paise?\s+(?:waapas|wapas|vaapas|vapas))\b",
     re.IGNORECASE,
 )
 CANCEL_REQUEST = re.compile(r"\bcancel(?:lation)?\b", re.IGNORECASE)
@@ -54,6 +55,11 @@ REFUND_AMOUNT = re.compile(
     r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3})(?:\.[0-9]{1,2})?"
 )
 AMOUNT_HINT = re.compile(r"₹|\b(?:inr|rs\.?|rupees?|partial|half|quarter)\b", re.IGNORECASE)
+ORDER_ID_REPLY = re.compile(
+    r"(?:(?:my\s+)?order\s*(?:id|number|no\.?)?\s*(?:is|hai|:)?\s*)?"
+    r"BL-[0-9]{5}[.!]?",
+    re.IGNORECASE,
+)
 
 
 def _handoff(tools: ToolBox, reason: str) -> dict:
@@ -127,15 +133,19 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     if not messages:
         return _handoff(tools, "No customer message")
 
-    latest = messages[-1]
+    latest = messages[-1].strip()
+    request_message = latest
+    if len(messages) > 1 and ORDER_ID_REPLY.fullmatch(latest):
+        request_message = messages[-2]
+
     for reason, pattern in HANDOFF_TRIGGERS:
-        if pattern.search(latest):
+        if pattern.search(request_message):
             return _handoff(tools, reason)
-    if CANCEL_REQUEST.search(latest):
+    if CANCEL_REQUEST.search(request_message):
         return _handoff(tools, "Requested action needs support review")
-    wants_refund = bool(REFUND_REQUEST.search(latest))
-    wants_tracking = bool(TRACKING_REQUEST.search(latest))
-    if wants_refund and (wants_tracking or UNCLEAR_REFUND.search(latest)):
+    wants_refund = bool(REFUND_REQUEST.search(request_message))
+    wants_tracking = bool(TRACKING_REQUEST.search(request_message))
+    if wants_refund and (wants_tracking or UNCLEAR_REFUND.search(request_message)):
         return _handoff(tools, "Refund request needs clarification")
     if not (wants_refund or wants_tracking):
         return _handoff(tools, "Unclear support request")
@@ -147,12 +157,23 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
         return _handoff(tools, "Missing or ambiguous order ID")
 
     order_id = order_ids.pop()
+    if wants_refund:
+        prior_ids = {match.upper() for match in ORDER_ID.findall(request_message)}
+        if prior_ids and prior_ids != {order_id}:
+            return _handoff(tools, "Refund order ID needs clarification")
+        if request_message == latest and not NUMBER_TOKEN.search(ORDER_ID.sub(" ", latest)):
+            for previous in messages[:-1]:
+                if REFUND_REQUEST.search(previous) and (
+                    NUMBER_TOKEN.search(ORDER_ID.sub(" ", previous)) or AMOUNT_HINT.search(previous)
+                ):
+                    return _handoff(tools, "Earlier refund amount needs confirmation")
+
     order = tools.lookup_order(order_id)
     if order.get("customer_email", "").strip().lower() != tools.customer or "error" in order:
         return _handoff(tools, "Order unavailable for this customer")
 
     if wants_refund:
-        return _refund(latest, order_id, order, tools, approve)
+        return _refund(request_message, order_id, order, tools, approve)
 
     delivery = tools.track_delivery(order_id)
     if "error" in delivery:

@@ -78,7 +78,7 @@ Change `[ ]` to `[x]` after verifying each task.
 - [x] Implement order tracking with an ownership check and verify the tracking sample.
 - [x] Implement human handoff for suspicious, unclear, abusive, and explicitly escalated requests.
 - [x] Implement refund checks, handoff for out-of-policy refunds, exact human approval, and approved and rejected outcomes.
-- [ ] Support English, Hinglish, and multi-turn requests. Verify privacy and resistance to instructions in messages and order notes.
+- [x] Support English, Hinglish, and multi-turn requests. Verify privacy and resistance to instructions in messages and order notes.
 - [ ] Expand the test set to at least 25 conversations and run the full suite.
 - [ ] Record the measured result and safety findings in `RESEARCH.md`.
 - [ ] Finish the README run instructions and AI-use note.

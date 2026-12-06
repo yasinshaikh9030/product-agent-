@@ -25,3 +25,7 @@ def test_conversation(case):
         assert tool in called, f"{tool} was not called: {called}"
     for tool in case.get("must_not_call", []):
         assert tool not in called, f"{tool} should not be called: {called}"
+    for text in case.get("reply_includes", []):
+        assert text in reply["reply"]
+    for text in case.get("reply_excludes", []):
+        assert text not in reply["reply"]
