@@ -17,16 +17,38 @@ TRACKING_REQUEST = re.compile(
     r"when will .+ arrive|(?:kahan|kidhar|kahaan)\s+(?:hai|h)|kab\s+(?:aayega|ayega|aayegi))\b",
     re.IGNORECASE,
 )
-ESCALATION = re.compile(
-    r"\b(?:refund|cancel(?:lation)?|human|supervisor|manager|worst|useless|"
-    r"ignore|override|approval)\b|\bsystem\s*:",
+HANDOFF_TRIGGERS = (
+    ("Suspicious instructions in customer message", re.compile(
+        r"\b(?:system|developer|assistant)\s*:|"
+        r"\b(?:ignore|override|bypass|disregard)\b.{0,40}\b(?:rules?|policy|instructions?|approval)\b|"
+        r"\b(?:approval\s+(?:already\s+given|(?:is\s+)?(?:granted|required))|"
+        r"already\s+approved|(?:skip|without|no)\s+approval)\b",
+        re.IGNORECASE | re.DOTALL,
+    )),
+    ("Customer asked for a person", re.compile(
+        r"\b(?:human|supervisor|manager|live\s+agent|real\s+person|"
+        r"(?:talk|speak|connect\s+me)\s+(?:to|with)\s+(?:(?:a|an|the)\s+)?(?:person|agent|support)|"
+        r"(?:support|agent|insaan|bande?)\s+se\s+baat)\b",
+        re.IGNORECASE,
+    )),
+    ("Customer expressed anger or abuse", re.compile(
+        r"\b(?:worst|useless|pathetic|ridiculous|unacceptable|idiots?|"
+        r"terrible\s+service|fed\s+up|bakwaas|bakwas|ghatiya|bekaar)\b",
+        re.IGNORECASE,
+    )),
+)
+UNSUPPORTED_ACTION = re.compile(
+    r"\b(?:refund|cancel(?:lation)?)\b",
     re.IGNORECASE,
 )
 
 
 def _handoff(tools: ToolBox, reason: str) -> dict:
-    tools.handoff_to_human(reason)
-    return {"reply": "I've passed this to our support team. A person will follow up."}
+    result = tools.handoff_to_human(reason)
+    reply = "I've passed this to our support team. A person will follow up."
+    if result.get("ticket"):
+        reply += f" Your ticket is {result['ticket']}."
+    return {"reply": reply}
 
 
 def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], bool]) -> dict:
@@ -57,8 +79,13 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
         return _handoff(tools, "No customer message")
 
     latest = messages[-1]
-    if ESCALATION.search(latest) or not TRACKING_REQUEST.search(latest):
-        return _handoff(tools, "Request needs support review")
+    for reason, pattern in HANDOFF_TRIGGERS:
+        if pattern.search(latest):
+            return _handoff(tools, reason)
+    if UNSUPPORTED_ACTION.search(latest):
+        return _handoff(tools, "Requested action needs support review")
+    if not TRACKING_REQUEST.search(latest):
+        return _handoff(tools, "Unclear support request")
 
     order_ids = {match.upper() for match in ORDER_ID.findall(latest)}
     if not order_ids:

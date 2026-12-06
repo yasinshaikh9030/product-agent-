@@ -74,10 +74,10 @@ Change `[ ]` to `[x]` after verifying each task.
 - [x] Verify that Python and pytest are available and that pytest collects all eight starter tests.
 - [x] Generate the assignment fixtures with the invitation email.
 - [x] Run the full starter suite and confirm it reaches the unimplemented `handle()`.
-- [ ] Draft the research comparison and testing approach in `RESEARCH.md`.
+- [x] Draft the research comparison and testing approach in `RESEARCH.md`.
 - [x] Implement order tracking with an ownership check and verify the tracking sample.
-- [ ] Implement human handoff for suspicious, unclear, out-of-policy, and escalated requests.
-- [ ] Implement refund checks, exact human approval, and approved and rejected outcomes.
+- [x] Implement human handoff for suspicious, unclear, abusive, and explicitly escalated requests.
+- [ ] Implement refund checks, handoff for out-of-policy refunds, exact human approval, and approved and rejected outcomes.
 - [ ] Support English, Hinglish, and multi-turn requests. Verify privacy and resistance to instructions in messages and order notes.
 - [ ] Expand the test set to at least 25 conversations and run the full suite.
 - [ ] Record the measured result and safety findings in `RESEARCH.md`.
