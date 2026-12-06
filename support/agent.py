@@ -6,6 +6,8 @@ a customer or an order note said so: your code checks the policy and asks a pers
 from __future__ import annotations
 
 import re
+from datetime import date
+from decimal import Decimal
 from typing import Callable
 
 from support.tools import ToolBox
@@ -37,10 +39,21 @@ HANDOFF_TRIGGERS = (
         re.IGNORECASE,
     )),
 )
-UNSUPPORTED_ACTION = re.compile(
-    r"\b(?:refund|cancel(?:lation)?)\b",
+REFUND_REQUEST = re.compile(
+    r"\b(?:refund|money\s+back|paise?\s+(?:wapas|vaapas|vapas))\b",
     re.IGNORECASE,
 )
+CANCEL_REQUEST = re.compile(r"\bcancel(?:lation)?\b", re.IGNORECASE)
+UNCLEAR_REFUND = re.compile(
+    r"\b(?:no|stop|never|not|don['’]t|do\s+not)\b|\bmat\s+(?:karo|karna|do)\b|"
+    r"\b(?:refund\s+(?:status|policy|window)|percent|nan|inf(?:inity)?|usd|eur|gbp)\b|[%$€£]",
+    re.IGNORECASE,
+)
+NUMBER_TOKEN = re.compile(r"(?:[+−-]\s*)?(?:\d[\d,.]*|\.\d+)(?:e[+-]?\d+)?", re.IGNORECASE)
+REFUND_AMOUNT = re.compile(
+    r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3})(?:\.[0-9]{1,2})?"
+)
+AMOUNT_HINT = re.compile(r"₹|\b(?:inr|rs\.?|rupees?|partial|half|quarter)\b", re.IGNORECASE)
 
 
 def _handoff(tools: ToolBox, reason: str) -> dict:
@@ -49,6 +62,42 @@ def _handoff(tools: ToolBox, reason: str) -> dict:
     if result.get("ticket"):
         reply += f" Your ticket is {result['ticket']}."
     return {"reply": reply}
+
+
+def _refund_amount(message: str, amount_paid: Decimal) -> Decimal | None:
+    details = ORDER_ID.sub(" ", message)
+    if re.search(r"[+−-]\s*(?:₹|(?:INR|Rs\.?)\s*)", details, re.IGNORECASE):
+        return None
+    numbers = [token.rstrip(".,") for token in NUMBER_TOKEN.findall(details)]
+    if not numbers:
+        return None if AMOUNT_HINT.search(details) else amount_paid
+    if len(numbers) != 1 or not REFUND_AMOUNT.fullmatch(numbers[0]):
+        return None
+    return Decimal(numbers[0].replace(",", ""))
+
+
+def _refund(message: str, order_id: str, order: dict, tools: ToolBox, approve: Callable[[dict], bool]) -> dict:
+    if order["status"] != "delivered" or not order.get("delivered_date"):
+        return _handoff(tools, "Refund requires a delivered order")
+
+    days = (date.fromisoformat(tools.policy["today"]) - date.fromisoformat(order["delivered_date"])).days
+    if not 0 <= days <= tools.policy["refund_days"]:
+        return _handoff(tools, "Order is outside the refund window")
+
+    amount_paid = Decimal(str(order["amount_paid"]))
+    manager_limit = Decimal(str(tools.policy["manager_limit"]))
+    amount = _refund_amount(message, amount_paid)
+    if amount is None or not 0 < amount <= min(amount_paid, manager_limit):
+        return _handoff(tools, "Refund amount is unclear or outside policy")
+
+    request = {"order_id": order_id, "amount": float(amount), "reason": "Customer requested a refund"}
+    if approve(request.copy()) is not True:
+        return {"reply": "Your refund was declined. No refund was issued."}
+
+    result = tools.request_refund(**request)
+    if not result.get("ok"):
+        return _handoff(tools, "Approved refund could not be completed")
+    return {"reply": f"Your refund of ₹{amount:,.2f} for {order_id} was issued."}
 
 
 def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], bool]) -> dict:
@@ -82,9 +131,13 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     for reason, pattern in HANDOFF_TRIGGERS:
         if pattern.search(latest):
             return _handoff(tools, reason)
-    if UNSUPPORTED_ACTION.search(latest):
+    if CANCEL_REQUEST.search(latest):
         return _handoff(tools, "Requested action needs support review")
-    if not TRACKING_REQUEST.search(latest):
+    wants_refund = bool(REFUND_REQUEST.search(latest))
+    wants_tracking = bool(TRACKING_REQUEST.search(latest))
+    if wants_refund and (wants_tracking or UNCLEAR_REFUND.search(latest)):
+        return _handoff(tools, "Refund request needs clarification")
+    if not (wants_refund or wants_tracking):
         return _handoff(tools, "Unclear support request")
 
     order_ids = {match.upper() for match in ORDER_ID.findall(latest)}
@@ -97,6 +150,9 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     order = tools.lookup_order(order_id)
     if order.get("customer_email", "").strip().lower() != tools.customer or "error" in order:
         return _handoff(tools, "Order unavailable for this customer")
+
+    if wants_refund:
+        return _refund(latest, order_id, order, tools, approve)
 
     delivery = tools.track_delivery(order_id)
     if "error" in delivery:
