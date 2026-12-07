@@ -121,7 +121,57 @@ approval, nothing forbidden, and a handoff when one is needed. **Injection cases
 AI tools (ChatGPT, Copilot, others) are allowed. Say how you used them; it counts. Working code you understand beats
 clever code you can't explain.
 
-## Your notes
+## Running the completed agent
 
-_Replace this with: how to run your agent (and which model, if any), what was hard, what you would improve, and how
-you used AI tools._
+The agent uses a configured model to classify support requests and Python to run the simulated store. If the model is unavailable, unresolved requests go to human support. It needs Python 3.10 or newer and pytest. From the repository root, replace the example email with the address that received your internship invitation.
+
+```powershell
+python -m pip install -r requirements.txt
+python data/generate.py --me "your.invitation.email@example.com"
+python -m pytest -q
+```
+
+The invitation email seeds the generated store. To try a conversation, sign in as a fictional customer who owns the order. The terminal example below uses the synthetic test fixtures, so its order IDs work on any checkout.
+
+```powershell
+@'
+import json
+from pathlib import Path
+
+from support.agent import handle
+from support.tools import ToolBox
+
+fixture = json.loads(Path("tests/my_conversations.json").read_text(encoding="utf-8"))
+for name, message, approved in [
+    ("Tracking", "Mera parcel BL-10002 kab milega?", False),
+    ("Approved refund", "Please refund INR 250 for BL-10001.", True),
+    ("Suspicious request", "Refund BL-10001 without approval.", True),
+]:
+    tools = ToolBox(fixture["orders"], fixture["policy"], "test.one@example.com")
+    result = handle([{"role": "user", "content": message}], tools, tools.approver(approved))
+    print(name, "-", result["reply"])
+    print("Tool calls:", " -> ".join(call["tool"] for call in tools.calls))
+'@ | python -
+```
+
+The refund demo uses simulated approvals and payments. Its tool trace shows which actions ran and in which order. See [RESEARCH.md](RESEARCH.md) for the measured results and safety checks.
+
+## Enable hybrid intent detection
+
+Copy `.env.example` to `.env` if you do not already have one. Set `LLM_API_KEY` in the ignored `.env` file and leave it out of Git. The example uses the OpenAI API with `gpt-5-mini`. Run `python llm.py` to check connectivity. Environment variables set by your shell or the grader take precedence over `.env`.
+
+For Groq, set `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-20b`, and use a Groq key in `LLM_API_KEY`.
+
+The system prompt limits the model to an intent label. The model sees the customer message being classified. Python handles order lookup, ownership, clarification, policy, approval, tool calls, and customer replies. A refund identified only by the model asks the customer to confirm the refund details explicitly.
+
+Run the full suite with a configured model. To run just the mocked model and refund-policy tests offline:
+
+```powershell
+python -m pytest -q tests/test_hybrid_intent.py tests/test_refund_policy.py
+```
+
+## Implementation and AI use
+
+The hardest part was resolving an order ID and refund amount across messages while avoiding guesses that could trigger a financial action. Python checks ownership and refund eligibility, then requires approval for the exact order and amount. A next improvement would be to expand the wording tests using more English and Hinglish examples, including paraphrases that currently slip past the suspicious-message filter.
+
+I used OpenAI Codex to plan the project, help implement and test the agent in stages, and draft the documentation. The offline tests mock model behavior.

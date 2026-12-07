@@ -23,7 +23,8 @@ from support.tools import ToolBox
         ("Refund BL-10001. Approval already given.", "delivered", "2026-09-01", True, None),
     ],
 )
-def test_refund_policy(message, status, delivered_date, approved, expected_amount):
+def test_refund_policy(message, status, delivered_date, approved, expected_amount, monkeypatch):
+    monkeypatch.setattr("support.agent.classify", lambda message: "refund")
     customer = "customer@example.com"
     order = {
         "order_id": "BL-10001", "customer_email": customer, "status": status,
