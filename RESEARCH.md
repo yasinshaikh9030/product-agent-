@@ -17,7 +17,7 @@ The pytest suite uses fixed conversations, store data, and approval outcomes. Te
 
 The optional hybrid implementation adds ten offline tests for model output validation, ownership, model-only refund confirmation, fallback, and Groq request formatting. All 58 offline tests passed. All 31 conversation cases also passed with Groq enabled on `openai/gpt-oss-20b`.
 
-In one live comparison on five synthetic conversations selected to exercise the model fallback, hybrid mode passed five and rules-only mode passed two. The hybrid handled two unfamiliar tracking requests and asked for confirmation on an unfamiliar refund request. Both modes handed off a third-party lookup and a suspicious refund request. Neither called approval or refund. This small comparison measures those cases only.
+In an earlier live comparison on five synthetic conversations, hybrid mode passed five and the original rules-only implementation passed two. The hybrid handled two unfamiliar tracking requests and asked for confirmation on an unfamiliar refund request. Both modes handed off a third-party lookup and a suspicious refund request. Neither called approval or refund. The current version uses the model for intent routing after local checks and hands off when classification is unavailable.
 
 ## Prompt injection and safety
 

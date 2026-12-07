@@ -123,7 +123,7 @@ clever code you can't explain.
 
 ## Running the completed agent
 
-The agent can run locally with Python rules and the simulated store, with an optional model for unfamiliar wording. It needs Python 3.10 or newer and pytest. From the repository root, replace the example email with the address that received your internship invitation.
+The agent uses a configured model to classify support requests and Python to run the simulated store. If the model is unavailable, unresolved requests go to human support. It needs Python 3.10 or newer and pytest. From the repository root, replace the example email with the address that received your internship invitation.
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -164,16 +164,14 @@ For Groq, set `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/g
 
 The system prompt limits the model to an intent label. The model sees the customer message being classified. Python handles order lookup, ownership, clarification, policy, approval, tool calls, and customer replies. A refund identified only by the model asks the customer to confirm the refund details explicitly.
 
-To run the tests offline even after adding credentials:
+Run the full suite with a configured model. To run just the mocked model and refund-policy tests offline:
 
 ```powershell
-$env:BASKET_LANE_MODE = "rules"
-python -m pytest -q
-Remove-Item Env:BASKET_LANE_MODE
+python -m pytest -q tests/test_hybrid_intent.py tests/test_refund_policy.py
 ```
 
 ## Implementation and AI use
 
 The hardest part was resolving an order ID and refund amount across messages while avoiding guesses that could trigger a financial action. Python checks ownership and refund eligibility, then requires approval for the exact order and amount. A next improvement would be to expand the wording tests using more English and Hinglish examples, including paraphrases that currently slip past the suspicious-message filter.
 
-I used OpenAI Codex to plan the project, help implement and test the agent in stages, and draft the documentation. The rules-only mode runs without an LLM or API key.
+I used OpenAI Codex to plan the project, help implement and test the agent in stages, and draft the documentation. The offline tests mock model behavior.

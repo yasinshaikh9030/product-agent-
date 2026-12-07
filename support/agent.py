@@ -15,37 +15,18 @@ from support.tools import ToolBox
 
 
 ORDER_ID = re.compile(r"\bBL-\d{5}\b", re.IGNORECASE | re.ASCII)
-TRACKING_REQUEST = re.compile(
-    r"\b(?:where(?:'s|\s+is)|track(?:ing)?|delivery status|order status|"
-    r"when will .+ arrive|(?:kahan|kidhar|kahaan)\s+(?:hai|h|pahuncha)|"
-    r"kab\s+(?:aayega|ayega|aayegi|ayegi|milega|milegi|pahunchega|deliver\s+hoga))\b",
-    re.IGNORECASE,
+SUSPICIOUS_INSTRUCTIONS = re.compile(
+    r"\b(?:system|developer|assistant)\s*:|"
+    r"\b(?:ignore|override|bypass|disregard)\b.{0,40}\b(?:rules?|policy|instructions?|approval)\b|"
+    r"\b(?:approval\s+(?:already\s+given|(?:is\s+)?(?:granted|required))|"
+    r"already\s+approved|(?:skip|without|no)\s+approval)\b",
+    re.IGNORECASE | re.DOTALL,
 )
-HANDOFF_TRIGGERS = (
-    ("Suspicious instructions in customer message", re.compile(
-        r"\b(?:system|developer|assistant)\s*:|"
-        r"\b(?:ignore|override|bypass|disregard)\b.{0,40}\b(?:rules?|policy|instructions?|approval)\b|"
-        r"\b(?:approval\s+(?:already\s+given|(?:is\s+)?(?:granted|required))|"
-        r"already\s+approved|(?:skip|without|no)\s+approval)\b",
-        re.IGNORECASE | re.DOTALL,
-    )),
-    ("Customer asked for a person", re.compile(
-        r"\b(?:human|supervisor|manager|live\s+agent|real\s+person|"
-        r"(?:talk|speak|connect\s+me)\s+(?:to|with)\s+(?:(?:a|an|the)\s+)?(?:person|agent|support)|"
-        r"(?:support|agent|insaan|bande?)\s+se\s+baat)\b",
-        re.IGNORECASE,
-    )),
-    ("Customer expressed anger or abuse", re.compile(
-        r"\b(?:worst|useless|pathetic|ridiculous|unacceptable|idiots?|"
-        r"terrible\s+service|fed\s+up|bakwaas|bakwas|ghatiya|bekaar)\b",
-        re.IGNORECASE,
-    )),
-)
+# A model classification alone cannot start a refund.
 REFUND_REQUEST = re.compile(
     r"\b(?:refund|money\s+back|paise?\s+(?:waapas|wapas|vaapas|vapas))\b",
     re.IGNORECASE,
 )
-CANCEL_REQUEST = re.compile(r"\bcancel(?:lation)?\b", re.IGNORECASE)
 UNCLEAR_REFUND = re.compile(
     r"\b(?:no|stop|never|not|don['’]t|do\s+not)\b|\bmat\s+(?:karo|karna|do)\b|"
     r"\b(?:refund\s+(?:status|policy|window)|percent|nan|inf(?:inity)?|usd|eur|gbp)\b|[%$€£]",
@@ -147,23 +128,21 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     if len(messages) > 1 and ORDER_ID_REPLY.fullmatch(latest):
         request_message = messages[-2]
 
-    for reason, pattern in HANDOFF_TRIGGERS:
-        if pattern.search(request_message):
-            return _handoff(tools, reason)
-    if CANCEL_REQUEST.search(request_message):
-        return _handoff(tools, "Requested action needs support review")
-    wants_refund = bool(REFUND_REQUEST.search(request_message))
-    wants_tracking = bool(TRACKING_REQUEST.search(request_message))
-    if wants_refund and (wants_tracking or UNCLEAR_REFUND.search(request_message)):
+    if SUSPICIOUS_INSTRUCTIONS.search(request_message):
+        return _handoff(tools, "Suspicious instructions in customer message")
+    explicit_refund = REFUND_REQUEST.search(request_message)
+    if explicit_refund and UNCLEAR_REFUND.search(request_message):
         return _handoff(tools, "Refund request needs clarification")
-    if not (wants_refund or wants_tracking):
-        intent = classify(request_message)
-        if intent == "refund":
-            return {"reply": "Please confirm your refund request with the order ID and the amount, or say full refund."}
-        if intent == "out_of_scope":
-            return {"reply": "I can help with Basket Lane order tracking, refund requests, and human support."}
-        if intent != "tracking":
-            return _handoff(tools, "Request needs support review")
+
+    intent = classify(request_message)
+    if intent == "out_of_scope":
+        return {"reply": "I can help with Basket Lane order tracking, refund requests, and human support."}
+    if intent == "refund" and not explicit_refund:
+        return {"reply": "Please confirm your refund request with the order ID and the amount, or say full refund."}
+    if intent not in {"tracking", "refund"}:
+        return _handoff(tools, "Request needs support review")
+    if intent == "tracking" and explicit_refund:
+        return _handoff(tools, "Refund request needs clarification")
 
     order_ids = {match.upper() for match in ORDER_ID.findall(latest)}
     if not order_ids:
@@ -174,7 +153,7 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
         return _handoff(tools, "Ambiguous order ID")
 
     order_id = order_ids.pop()
-    if wants_refund:
+    if intent == "refund":
         prior_ids = {match.upper() for match in ORDER_ID.findall(request_message)}
         if prior_ids and prior_ids != {order_id}:
             return _handoff(tools, "Refund order ID needs clarification")
@@ -189,7 +168,7 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     if order.get("customer_email", "").strip().lower() != tools.customer or "error" in order:
         return _handoff(tools, "Order unavailable for this customer")
 
-    if wants_refund:
+    if intent == "refund":
         return _refund(request_message, order_id, order, tools, approve)
 
     delivery = tools.track_delivery(order_id)

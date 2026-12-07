@@ -86,6 +86,17 @@ def test_model_timeout_hands_off(configured_model, monkeypatch):
     assert [call["tool"] for call in tools.calls] == ["handoff_to_human"]
 
 
+def test_hybrid_uses_model_for_known_tracking_phrase(configured_model, monkeypatch):
+    def fake_chat(messages, **kwargs):
+        assert json.loads(messages[-1]["content"]) == {"customer_message": "Where is my order?"}
+        return {"content": '{"intent":"handoff"}'}
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    tools = ToolBox([], {}, "owner@example.com")
+    handle([{"role": "user", "content": "Where is my order?"}], tools, tools.approver(False))
+    assert [call["tool"] for call in tools.calls] == ["handoff_to_human"]
+
+
 def test_process_settings_override_dotenv(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "__file__", str(tmp_path / "llm.py"))
     (tmp_path / ".env").write_text("LLM_MODEL=local-model\nLLM_API_KEY=local-placeholder\n", encoding="utf-8")

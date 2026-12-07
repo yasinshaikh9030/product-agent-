@@ -10,7 +10,7 @@ The customer needs a clear answer and privacy for their order details. The appro
 
 - Implement `handle(conversation, tools, approve)` in `support/agent.py`. The conversation is ordered oldest first. The latest message is from the customer. Return a dictionary with a nonempty `reply` string.
 - Use `tools.customer` as the signed-in identity and `tools.policy` as the policy source. Resolve order details through the supplied tools. Preserve `support/tools.py`, the graded entry point, and the generated fixtures.
-- The agent runs locally with Python rules and the starter's simulated store. When configured, a model classifies unfamiliar wording. Python validates the label and controls every tool call. The terminal is the demo interface. A web UI, hosted API, payment integration, and service-level rate limiting are outside the assignment scope.
+- The agent uses the starter's simulated store. A configured model classifies support requests that pass local checks. Unresolved requests go to human support when the model is unavailable. Python validates the label and controls every tool call. The terminal is the demo interface. A web UI, hosted API, payment integration, and service-level rate limiting are outside the assignment scope.
 
 ## Functional requirements and acceptance criteria
 
