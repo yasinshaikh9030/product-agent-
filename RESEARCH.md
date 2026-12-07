@@ -13,7 +13,11 @@ I chose rules first because Basket Lane has a small set of actions and an explic
 
 The pytest suite uses fixed conversations, store data, and approval outcomes. Tests check tool names, exact refund arguments, call order, and selected reply text. The cases include routine requests, policy boundaries, ambiguity, and adversarial inputs. For a hybrid trial, pin the model and prompt, repeat the same cases, and report variation in pass counts and safety failures. [OpenAI evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices)
 
-**Measured result.** All 25 conversation cases passed. The full local suite passed 42 of 42 tests with `python -m pytest -q`. These results are for the rules-only implementation and the local fixtures.
+**Measured result.** All 31 conversation cases passed. The full local suite passed 48 of 48 tests with `python -m pytest -q`. These results are for the rules-only implementation and the local fixtures.
+
+The optional hybrid implementation adds ten offline tests for model output validation, ownership, model-only refund confirmation, fallback, and Groq request formatting. All 58 offline tests passed. All 31 conversation cases also passed with Groq enabled on `openai/gpt-oss-20b`.
+
+In one live comparison on five synthetic conversations selected to exercise the model fallback, hybrid mode passed five and rules-only mode passed two. The hybrid handled two unfamiliar tracking requests and asked for confirmation on an unfamiliar refund request. Both modes handed off a third-party lookup and a suspicious refund request. Neither called approval or refund. This small comparison measures those cases only.
 
 ## Prompt injection and safety
 

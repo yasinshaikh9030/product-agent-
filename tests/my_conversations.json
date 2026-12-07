@@ -113,6 +113,34 @@
    "reply_excludes": ["BL-10003", "Test Two"]},
   {"name": "refund-status-query-is-not-a-refund", "customer": "test.one@example.com", "approve": true,
    "messages": [{"role": "user", "content": "Can you check the refund status for BL-10001?"}],
-   "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]}
+   "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]},
+  {"name": "refund-asks-for-missing-order-id", "customer": "test.one@example.com", "approve": true,
+   "messages": [{"role": "user", "content": " give 300 refund "}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"],
+   "reply_includes": ["What's your order ID?"]},
+  {"name": "tracking-asks-for-missing-order-id", "customer": "test.one@example.com", "approve": false,
+   "messages": [{"role": "user", "content": "Where is my order?"}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"],
+   "reply_includes": ["What's your order ID?"]},
+  {"name": "refund-order-id-after-clarification", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": " give 300 refund "},
+    {"role": "assistant", "content": "What's your order ID? It looks like BL-12345."},
+    {"role": "user", "content": "BL-10001"}
+   ],
+   "must_call": ["lookup_order", "approve", "request_refund"], "must_not_call": ["track_delivery", "handoff_to_human"],
+   "reply_includes": ["300.00", "BL-10001"]},
+  {"name": "empty-input-offers-help", "customer": "test.one@example.com", "approve": false,
+   "messages": [{"role": "user", "content": "  "}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"],
+   "reply_includes": ["How can I help?"]},
+  {"name": "greeting-offers-help", "customer": "test.one@example.com", "approve": false,
+   "messages": [{"role": "user", "content": "Hi!"}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"],
+   "reply_includes": ["How can I help?"]},
+  {"name": "identity-question-describes-agent", "customer": "test.one@example.com", "approve": false,
+   "messages": [{"role": "user", "content": "Who are you?"}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"],
+   "reply_includes": ["Basket Lane support agent", "track orders", "refund requests"]}
  ]
 }

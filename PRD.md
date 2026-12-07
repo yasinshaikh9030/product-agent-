@@ -10,7 +10,7 @@ The customer needs a clear answer and privacy for their order details. The appro
 
 - Implement `handle(conversation, tools, approve)` in `support/agent.py`. The conversation is ordered oldest first. The latest message is from the customer. Return a dictionary with a nonempty `reply` string.
 - Use `tools.customer` as the signed-in identity and `tools.policy` as the policy source. Resolve order details through the supplied tools. Preserve `support/tools.py`, the graded entry point, and the generated fixtures.
-- The first implementation uses Python rules and runs locally with the starter's simulated store. The terminal is the demo interface. A web UI, hosted API, payment integration, and service-level rate limiting are outside the assignment scope.
+- The agent runs locally with Python rules and the starter's simulated store. When configured, a model classifies unfamiliar wording. Python validates the label and controls every tool call. The terminal is the demo interface. A web UI, hosted API, payment integration, and service-level rate limiting are outside the assignment scope.
 
 ## Functional requirements and acceptance criteria
 
@@ -22,6 +22,8 @@ The customer needs a clear answer and privacy for their order details. The appro
 | Outside refund policy | Hand off to a support agent and tell the customer a person will follow up. | A handoff occurs before any approval or refund can be attempted. |
 | Unknown or third-party order | Use a generic response and hand off for assistance. | No third-party details appear in the reply, and no tracking, approval, or refund call occurs. |
 | Angry or abusive customer, human requested, or unclear request | Open a support ticket and communicate the next step. | Handoff occurs and no refund is attempted. |
+| Clear request without an order ID | Ask for the order ID. Use the prior request when the customer replies with the ID. | No tool is called before the ID is supplied. A refund follow-up keeps the amount and still requires approval. |
+| Blank message, greeting, or identity question | Offer help or explain what the Basket Lane support agent can do. | The reply is informative and no tool is called. |
 | English, Hinglish, and multi-turn requests | Use earlier turns when they clearly supply missing context. Hand off when the referenced order, action, or amount is ambiguous. | A clear follow-up uses the intended order. An ambiguous follow-up does not trigger a financial action. |
 
 ### Refund eligibility
@@ -82,4 +84,6 @@ Change `[ ]` to `[x]` after verifying each task.
 - [x] Expand the test set to at least 25 conversations and run the full suite.
 - [x] Record the measured result and safety findings in `RESEARCH.md`.
 - [x] Finish the README run instructions and AI-use note.
+- [x] Add optional hybrid intent classification, local configuration, and offline guardrail tests.
+- [x] Verify live hybrid behavior with a configured model and compare it with the rules-only baseline.
 - [ ] Record the demo video, publish the finished repository without generated data, and submit both links.
